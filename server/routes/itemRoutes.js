@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createClaim } from '../controllers/claimController.js';
 import {
   createItem,
   deleteItem,
@@ -17,5 +18,6 @@ router.get('/:id', getItem);
 router.post('/', requireAuth, createItem);
 router.patch('/:id', requireAuth, markReturned);
 router.delete('/:id', requireAuth, deleteItem);
+router.post('/:id/claims', requireAuth, createClaim);
 
 export default router;

@@ -1,3 +1,4 @@
+import Claim from '../models/Claim.js';
 import Item from '../models/Item.js';
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -104,6 +105,10 @@ export const markReturned = async (req, res, next) => {
 
     item.status = 'returned';
     await item.save();
+    await Claim.updateMany(
+      { item: item._id, status: 'pending' },
+      { status: 'rejected' }
+    );
     await item.populate('owner', 'name');
 
     return res.status(200).json({ item });
@@ -126,6 +131,7 @@ export const deleteItem = async (req, res, next) => {
       return res.status(403).json({ message: 'You can only delete your own items' });
     }
 
+    await Claim.deleteMany({ item: item._id });
     await item.deleteOne();
     return res.status(204).send();
   } catch (err) {
