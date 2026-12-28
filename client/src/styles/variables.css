@@ -1,0 +1,17 @@
+/* Theme colours, fonts and shared sizes. */
+:root {
+  --yellow: #ffc928;
+  --yellow-dark: #e5a911;
+  --navy: #171d45;
+  --white: #ffffff;
+  --muted: #535a7d;
+  --border: #cdd0e0;
+  --lost: #bd351c;
+  --lost-bg: #ffe1da;
+  --found: #2a52d6;
+  --found-bg: #dee6ff;
+  --radius: 8px;
+  --shadow: 0 8px 24px rgba(23, 29, 69, 0.1);
+  --font-heading: 'Familjen Grotesk', 'Segoe UI', sans-serif;
+  --font-body: 'Figtree', 'Segoe UI', system-ui, sans-serif;
+}
