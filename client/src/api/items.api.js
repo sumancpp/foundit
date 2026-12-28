@@ -1,5 +1,16 @@
 import client from './client.js';
 
+const CATEGORY_LABELS = {
+  bags: 'Bags',
+  bottles: 'Bottles',
+  keys: 'Keys',
+  umbrellas: 'Umbrellas',
+  electronics: 'Electronics',
+  cards: 'ID & Cards',
+  clothing: 'Clothing',
+  other: 'Other',
+};
+
 const CATEGORY_IMAGES = {
   bags: '/images/backpack.svg',
   bottles: '/images/bottle.svg',
@@ -19,15 +30,37 @@ const normalizeDate = (value) => {
   return Number.isNaN(parsed.getTime()) ? '' : parsed.toISOString().slice(0, 10);
 };
 
+const normalizeStatus = (item) => {
+  if (item.type === 'found') return 'Found';
+  if (item.type === 'lost') return 'Lost';
+  if (item.status === 'Found' || item.status === 'Lost') return item.status;
+  return item.status ?? 'Lost';
+};
+
+const resolveItemImage = (item) => {
+  if (item.image) return item.image;
+  const title = (item.name ?? item.title ?? '').toLowerCase();
+  if (title.includes('calculator')) return '/images/calculator.svg';
+  return CATEGORY_IMAGES[item.category] || '/images/placeholder.svg';
+};
+
 const normalizeItem = (item) => {
   if (!item) return item;
   const rawDate = item.date ?? item.createdAt;
+  const ownerId =
+    item.ownerId ??
+    (typeof item.owner === 'object' ? item.owner?._id ?? item.owner?.id : item.owner) ??
+    null;
+
   return {
     ...item,
     id: item.id ?? item._id,
     name: item.name ?? item.title,
+    status: normalizeStatus(item),
+    category: CATEGORY_LABELS[item.category] ?? item.category,
     date: normalizeDate(rawDate),
-    image: item.image || CATEGORY_IMAGES[item.category] || '/images/placeholder.svg',
+    image: resolveItemImage(item),
+    ownerId,
   };
 };
 
