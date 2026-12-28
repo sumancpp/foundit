@@ -1,0 +1,14 @@
+.auth { display: flex; justify-content: center; padding: 56px 20px; background: linear-gradient(var(--yellow) 0 180px, var(--white) 180px); }
+.auth__card {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 32px;
+  background: var(--white);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.auth__switch { text-align: center; color: var(--muted); }
+.auth__switch a { color: var(--found); font-weight: 600; }

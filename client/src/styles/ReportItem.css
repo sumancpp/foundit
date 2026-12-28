@@ -1,0 +1,19 @@
+.report { max-width: 680px; padding: 40px 0 64px; }
+.report__intro { color: var(--muted); margin: 8px 0 24px; }
+.report__form { display: flex; flex-direction: column; gap: 20px; padding: 28px; border-radius: 12px; box-shadow: var(--shadow); }
+.report__status { border: none; display: flex; flex-wrap: wrap; gap: 22px; }
+.report__status legend { font-weight: 600; margin-bottom: 8px; }
+.report__status label { display: flex; align-items: center; gap: 8px; }
+.report__status input { accent-color: var(--navy); width: 18px; height: 18px; }
+.report__row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+.report__actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+.upload { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
+.upload img { width: 160px; height: 112px; object-fit: contain; border-radius: var(--radius); background: var(--found-bg); }
+.upload .btn { margin: 0 8px 8px 0; }
+.upload__hint { color: var(--muted); font-size: 0.9rem; }
+
+@media (max-width: 560px) {
+  .report__row { grid-template-columns: 1fr; }
+  .report__form { padding: 20px; }
+}
