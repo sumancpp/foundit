@@ -1,42 +1,70 @@
-import { createContext, useContext } from 'react';
-import useLocalStorage from '../hooks/useLocalStorage.js';
-
-// DEMO ONLY: accounts and passwords live in this browser's LocalStorage as
-// plain text. A real app must check passwords on a server.
+import { createContext, useContext, useEffect, useState } from 'react';
+import { getMe, login as apiLogin, register as apiRegister } from '../api/auth.api.js';
+import { tokenStore } from '../api/client.js';
+import { getErrorMessage } from '../utils/errorHandler.js';
 
 const AuthContext = createContext(null);
-const NO_USERS = [];
 
 export function AuthProvider({ children }) {
-  const [users, setUsers] = useLocalStorage('foundit_users', NO_USERS);
-  const [sessionId, setSessionId] = useLocalStorage('foundit_session', null);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [isLoading, setIsLoading] = useState(() => Boolean(tokenStore.get()));
 
-  const currentUser = users.find((user) => user.id === sessionId) ?? null;
+  useEffect(() => {
+    const token = tokenStore.get();
+    if (!token) {
+      setIsLoading(false);
+      return;
+    }
 
-  function register({ name, email, password }) {
-    const cleanEmail = email.trim().toLowerCase();
-    if (users.some((user) => user.email === cleanEmail)) {
-      return { ok: false, error: 'An account with this email already exists.' };
+    const controller = new AbortController();
+    getMe(controller.signal)
+      .then((user) => {
+        if (!controller.signal.aborted) {
+          setCurrentUser(user);
+          setIsLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          tokenStore.clear();
+          setCurrentUser(null);
+          setIsLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, []);
+
+  async function register({ name, email, password }) {
+    try {
+      const { token, user } = await apiRegister({ name, email, password });
+      if (token) tokenStore.set(token);
+      setCurrentUser(user);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: getErrorMessage(error) };
     }
-    const user = { id: crypto.randomUUID?.() ?? String(Date.now()), name: name.trim(), email: cleanEmail, password };
-    if (!setUsers([...users, user]) || !setSessionId(user.id)) {
-      return { ok: false, error: 'Your browser could not save the account.' };
-    }
-    return { ok: true };
   }
 
-  function login({ email, password }) {
-    const cleanEmail = email.trim().toLowerCase();
-    const user = users.find((u) => u.email === cleanEmail && u.password === password);
-    if (!user) return { ok: false, error: 'Email or password is incorrect.' };
-    if (!setSessionId(user.id)) return { ok: false, error: 'Your browser could not sign you in.' };
-    return { ok: true };
+  async function login({ email, password }) {
+    try {
+      const { token, user } = await apiLogin({ email, password });
+      if (token) tokenStore.set(token);
+      setCurrentUser(user);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: getErrorMessage(error) };
+    }
   }
 
-  const logout = () => setSessionId(null);
+  function logout() {
+    tokenStore.clear();
+    window.localStorage.removeItem('foundit_session');
+    setCurrentUser(null);
+  }
 
   return (
-    <AuthContext.Provider value={{ currentUser, register, login, logout }}>
+    <AuthContext.Provider value={{ currentUser, isLoading, register, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

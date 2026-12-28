@@ -12,6 +12,7 @@ export default function AuthForm({ title, fields, submitLabel, validate, onSubmi
   const [values, setValues] = useState(() => Object.fromEntries(fields.map((f) => [f.name, ''])));
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -20,15 +21,20 @@ export default function AuthForm({ title, fields, submitLabel, validate, onSubmi
     setFormError('');
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault(); // stop the browser reloading the page
     const found = validate(values);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
-    const result = onSubmit(values);
-    if (result.ok) navigate(location.state?.from ?? '/', { replace: true });
-    else setFormError(result.error);
+    setIsSubmitting(true);
+    try {
+      const result = await onSubmit(values);
+      if (result.ok) navigate(location.state?.from ?? '/', { replace: true });
+      else setFormError(result.error);
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   if (currentUser) {
@@ -59,7 +65,9 @@ export default function AuthForm({ title, fields, submitLabel, validate, onSubmi
             onChange={handleChange}
           />
         ))}
-        <button type="submit" className="btn btn--navy">{submitLabel}</button>
+        <button type="submit" className="btn btn--navy" disabled={isSubmitting}>
+          {isSubmitting ? 'Please wait…' : submitLabel}
+        </button>
         <p className="auth__switch">{footer(location.state)}</p>
       </form>
     </section>
