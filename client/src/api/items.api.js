@@ -57,10 +57,11 @@ const normalizeItem = (item) => {
     id: item.id ?? item._id,
     name: item.name ?? item.title,
     status: normalizeStatus(item),
+    isReturned: item.status === 'returned' || Boolean(item.isReturned),
     category: CATEGORY_LABELS[item.category] ?? item.category,
     date: normalizeDate(rawDate),
     image: resolveItemImage(item),
-    ownerId,
+    ownerId: ownerId != null ? String(ownerId) : null,
   };
 };
 

@@ -1,23 +1,95 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { CircleCheck, Pencil, Trash2 } from 'lucide-react';
+import { Check, CircleCheck, Pencil, Trash2, X } from 'lucide-react';
 import ItemGrid from '../components/items/ItemGrid.jsx';
-import useItems from '../hooks/useItems.js';
+import Loader from '../components/common/Loader.jsx';
+import EmptyState from '../components/common/EmptyState.jsx';
+import Button from '../components/common/Button.jsx';
+import useRequest from '../hooks/useRequest.js';
+import { deleteItem, getMyItems, updateItem } from '../api/items.api.js';
+import { getClaims, updateClaim } from '../api/claims.api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { getErrorMessage } from '../utils/errorHandler.js';
 import '../styles/MyItems.css';
 
 export default function MyItems() {
   const { currentUser } = useAuth();
-  const { items, deleteItem } = useItems();
   const location = useLocation();
-  // A success message can be passed in by the page that sent the user here.
   const [message, setMessage] = useState(location.state?.message ?? '');
+  const [actionError, setActionError] = useState('');
+  const [busyId, setBusyId] = useState(null);
 
-  const myItems = items.filter((item) => item.ownerId === currentUser.id);
+  const {
+    data: items,
+    error: itemsError,
+    isLoading: itemsLoading,
+    reload: reloadItems,
+  } = useRequest(getMyItems);
 
-  function handleDelete(item) {
+  const fetchReceivedClaims = useCallback((signal) => getClaims('received', signal), []);
+  const {
+    data: claims,
+    error: claimsError,
+    isLoading: claimsLoading,
+    reload: reloadClaims,
+  } = useRequest(fetchReceivedClaims);
+
+  const currentUserId = currentUser?.id ?? currentUser?._id;
+  const myItems = (items ?? []).filter((item) => {
+    const ownerId =
+      item.ownerId ??
+      (typeof item.owner === 'object' ? item.owner?._id ?? item.owner?.id : item.owner);
+    return !ownerId || !currentUserId || String(ownerId) === String(currentUserId);
+  });
+
+  async function handleDelete(item) {
     if (!window.confirm(`Delete "${item.name}"? This cannot be undone.`)) return;
-    setMessage(deleteItem(item.id) ? `"${item.name}" was deleted.` : 'Could not delete the item.');
+    setActionError('');
+    setBusyId(item.id);
+    try {
+      await deleteItem(item.id);
+      setMessage(`"${item.name}" was deleted.`);
+      reloadItems();
+      reloadClaims();
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleMarkReturned(item) {
+    setActionError('');
+    setBusyId(item.id);
+    try {
+      await updateItem(item.id, { status: 'returned' });
+      setMessage(`"${item.name}" marked as returned.`);
+      reloadItems();
+      reloadClaims();
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleClaimDecision(claim, status) {
+    setActionError('');
+    setBusyId(claim.id);
+    try {
+      await updateClaim(claim.id, { status });
+      setMessage(
+        status === 'approved'
+          ? 'Claim approved. The item has been marked as returned.'
+          : 'Claim rejected.'
+      );
+      reloadItems();
+      reloadClaims();
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+    } finally {
+      setBusyId(null);
+    }
   }
 
   return (
@@ -30,7 +102,19 @@ export default function MyItems() {
         </p>
       )}
 
-      {myItems.length === 0 ? (
+      {actionError && (
+        <p className="alert alert--error" role="alert">
+          {actionError}
+        </p>
+      )}
+
+      {itemsLoading ? (
+        <Loader label="Loading your items…" />
+      ) : itemsError ? (
+        <EmptyState title="Could not load your items" message={itemsError}>
+          <Button onClick={reloadItems}>Try again</Button>
+        </EmptyState>
+      ) : myItems.length === 0 ? (
         <div className="empty">
           <h2>You haven't reported anything yet</h2>
           <p>Items you report will appear here, where you can edit or delete them.</p>
@@ -41,16 +125,91 @@ export default function MyItems() {
           items={myItems}
           renderActions={(item) => (
             <div className="my-items__actions">
+              {item.isReturned ? (
+                <span className="badge">Returned</span>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn--outline"
+                  disabled={busyId === item.id}
+                  onClick={() => handleMarkReturned(item)}
+                >
+                  <Check size={16} aria-hidden="true" /> Mark returned
+                </button>
+              )}
               <Link to={`/edit/${item.id}`} className="btn btn--outline">
                 <Pencil size={16} aria-hidden="true" /> Edit
               </Link>
-              <button type="button" className="btn btn--danger" onClick={() => handleDelete(item)}>
+              <button
+                type="button"
+                className="btn btn--danger"
+                disabled={busyId === item.id}
+                onClick={() => handleDelete(item)}
+              >
                 <Trash2 size={16} aria-hidden="true" /> Delete
               </button>
             </div>
           )}
         />
       )}
+
+      <div style={{ marginTop: '16px' }}>
+        <h2>Incoming claims</h2>
+        {claimsLoading ? (
+          <Loader label="Loading claims…" />
+        ) : claimsError ? (
+          <EmptyState title="Could not load claims" message={claimsError}>
+            <Button onClick={reloadClaims}>Try again</Button>
+          </EmptyState>
+        ) : (claims ?? []).length === 0 ? (
+          <p style={{ color: 'var(--muted)' }}>No claims received yet.</p>
+        ) : (
+          <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: '12px' }}>
+            {claims.map((claim) => (
+              <li
+                key={claim.id}
+                style={{
+                  padding: '16px',
+                  border: '1px solid var(--border)',
+                  borderRadius: '12px',
+                  display: 'grid',
+                  gap: '8px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                  <strong>{claim.item?.name ?? 'Item'}</strong>
+                  <span className={`badge badge--${claim.status}`}>{claim.status}</span>
+                </div>
+                <p style={{ margin: 0 }}>{claim.message}</p>
+                <p style={{ margin: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
+                  From: {claim.claimant?.name ?? 'Campus user'}
+                  {claim.status === 'approved' && claim.claimant?.email ? ` (${claim.claimant.email})` : ''}
+                </p>
+                {claim.status === 'pending' && (
+                  <div className="my-items__actions">
+                    <button
+                      type="button"
+                      className="btn btn--navy"
+                      disabled={busyId === claim.id}
+                      onClick={() => handleClaimDecision(claim, 'approved')}
+                    >
+                      <Check size={16} aria-hidden="true" /> Approve
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--outline"
+                      disabled={busyId === claim.id}
+                      onClick={() => handleClaimDecision(claim, 'rejected')}
+                    >
+                      <X size={16} aria-hidden="true" /> Reject
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }
