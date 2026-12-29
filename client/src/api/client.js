@@ -1,5 +1,4 @@
 import axios from 'axios';
-import { mockAdapter } from '../data/mockServer.js';
 
 // The one place where Axios is configured. Every API file imports this client.
 
@@ -11,14 +10,9 @@ export const tokenStore = {
   clear: () => window.localStorage.removeItem(TOKEN_KEY),
 };
 
-// The mock server is used unless .env says VITE_USE_MOCK=false.
-const useMock = import.meta.env.VITE_USE_MOCK !== 'false';
-
 const client = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000',
   timeout: 10000,
-  // An "adapter" is the part of Axios that sends the request.
-  ...(useMock && { adapter: mockAdapter }),
 });
 
 // Runs before every request: attach the signed-in user's token.
