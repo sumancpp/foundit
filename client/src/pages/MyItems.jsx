@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Check, CircleCheck, Pencil, Trash2, X } from 'lucide-react';
-import ItemGrid from '../components/items/ItemGrid.jsx';
+import StatusBadge from '../components/items/StatusBadge.jsx';
 import Loader from '../components/common/Loader.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
 import Button from '../components/common/Button.jsx';
@@ -9,6 +9,7 @@ import useRequest from '../hooks/useRequest.js';
 import { deleteItem, getMyItems, updateItem } from '../api/items.api.js';
 import { getClaims, updateClaim } from '../api/claims.api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { formatDate } from '../utils/format.js';
 import { getErrorMessage } from '../utils/errorHandler.js';
 import '../styles/MyItems.css';
 
@@ -108,52 +109,7 @@ export default function MyItems() {
         </p>
       )}
 
-      {itemsLoading ? (
-        <Loader label="Loading your items…" />
-      ) : itemsError ? (
-        <EmptyState title="Could not load your items" message={itemsError}>
-          <Button onClick={reloadItems}>Try again</Button>
-        </EmptyState>
-      ) : myItems.length === 0 ? (
-        <div className="empty">
-          <h2>You haven't reported anything yet</h2>
-          <p>Items you report will appear here, where you can edit or delete them.</p>
-          <Link to="/report" className="btn btn--navy">Report an Item</Link>
-        </div>
-      ) : (
-        <ItemGrid
-          items={myItems}
-          renderActions={(item) => (
-            <div className="my-items__actions">
-              {item.isReturned ? (
-                <span className="badge">Returned</span>
-              ) : (
-                <button
-                  type="button"
-                  className="btn btn--outline"
-                  disabled={busyId === item.id}
-                  onClick={() => handleMarkReturned(item)}
-                >
-                  <Check size={16} aria-hidden="true" /> Mark returned
-                </button>
-              )}
-              <Link to={`/edit/${item.id}`} className="btn btn--outline">
-                <Pencil size={16} aria-hidden="true" /> Edit
-              </Link>
-              <button
-                type="button"
-                className="btn btn--danger"
-                disabled={busyId === item.id}
-                onClick={() => handleDelete(item)}
-              >
-                <Trash2 size={16} aria-hidden="true" /> Delete
-              </button>
-            </div>
-          )}
-        />
-      )}
-
-      <div style={{ marginTop: '16px' }}>
+      <div className="my-items__claims">
         <h2>Incoming claims</h2>
         {claimsLoading ? (
           <Loader label="Loading claims…" />
@@ -162,31 +118,27 @@ export default function MyItems() {
             <Button onClick={reloadClaims}>Try again</Button>
           </EmptyState>
         ) : (claims ?? []).length === 0 ? (
-          <p style={{ color: 'var(--muted)' }}>No claims received yet.</p>
+          <p className="my-items__claim-meta">No claims received yet.</p>
         ) : (
-          <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: '12px' }}>
+          <ul className="my-items__claim-list">
             {claims.map((claim) => (
-              <li
-                key={claim.id}
-                style={{
-                  padding: '16px',
-                  border: '1px solid var(--border)',
-                  borderRadius: '12px',
-                  display: 'grid',
-                  gap: '8px',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                  <strong>{claim.item?.name ?? 'Item'}</strong>
-                  <span className={`badge badge--${claim.status}`}>{claim.status}</span>
+              <li key={claim.id} className="my-items__claim-row">
+                <div className="my-items__claim-info">
+                  <div className="my-items__claim-header">
+                    <strong>{claim.item?.name ?? 'Item'}</strong>
+                    <span className={`badge badge--${claim.status}`}>{claim.status}</span>
+                  </div>
+                  <p className="my-items__claim-message">{claim.message}</p>
+                  <p className="my-items__claim-meta">
+                    From: {claim.claimant?.name ?? 'Campus user'}
+                    {claim.status === 'approved' && claim.claimant?.email
+                      ? ` (${claim.claimant.email})`
+                      : ''}
+                  </p>
                 </div>
-                <p style={{ margin: 0 }}>{claim.message}</p>
-                <p style={{ margin: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
-                  From: {claim.claimant?.name ?? 'Campus user'}
-                  {claim.status === 'approved' && claim.claimant?.email ? ` (${claim.claimant.email})` : ''}
-                </p>
+
                 {claim.status === 'pending' && (
-                  <div className="my-items__actions">
+                  <div className="my-items__claim-actions">
                     <button
                       type="button"
                       className="btn btn--navy"
@@ -210,6 +162,67 @@ export default function MyItems() {
           </ul>
         )}
       </div>
+
+      {itemsLoading ? (
+        <Loader label="Loading your items…" />
+      ) : itemsError ? (
+        <EmptyState title="Could not load your items" message={itemsError}>
+          <Button onClick={reloadItems}>Try again</Button>
+        </EmptyState>
+      ) : myItems.length === 0 ? (
+        <div className="empty">
+          <h2>You haven't reported anything yet</h2>
+          <p>Items you report will appear here, where you can edit or delete them.</p>
+          <Link to="/report" className="btn btn--navy">Report an Item</Link>
+        </div>
+      ) : (
+        <ul className="my-items__list">
+          {myItems.map((item) => (
+            <li key={item.id} className="my-items__row">
+              <div className={`my-items__thumb media--${item.status.toLowerCase()}`}>
+                <img src={item.image} alt="" loading="lazy" />
+              </div>
+
+              <div className="my-items__info">
+                <div className="my-items__title-row">
+                  <Link to={`/items/${item.id}`} className="my-items__title">
+                    {item.name}
+                  </Link>
+                  <StatusBadge status={item.status} />
+                  {item.isReturned && <span className="badge">Returned</span>}
+                </div>
+                <p className="my-items__meta">
+                  {item.location} · {formatDate(item.date)}
+                </p>
+              </div>
+
+              <div className="my-items__actions">
+                {!item.isReturned && (
+                  <button
+                    type="button"
+                    className="btn btn--outline"
+                    disabled={busyId === item.id}
+                    onClick={() => handleMarkReturned(item)}
+                  >
+                    <Check size={16} aria-hidden="true" /> Mark returned
+                  </button>
+                )}
+                <Link to={`/edit/${item.id}`} className="btn btn--outline">
+                  <Pencil size={16} aria-hidden="true" /> Edit
+                </Link>
+                <button
+                  type="button"
+                  className="btn btn--danger"
+                  disabled={busyId === item.id}
+                  onClick={() => handleDelete(item)}
+                >
+                  <Trash2 size={16} aria-hidden="true" /> Delete
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
