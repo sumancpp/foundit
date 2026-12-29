@@ -35,6 +35,14 @@ export default function MyItems() {
     reload: reloadClaims,
   } = useRequest(fetchReceivedClaims);
 
+  const fetchSentClaims = useCallback((signal) => getClaims('sent', signal), []);
+  const {
+    data: sentClaims,
+    error: sentClaimsError,
+    isLoading: sentClaimsLoading,
+    reload: reloadSentClaims,
+  } = useRequest(fetchSentClaims);
+
   const currentUserId = currentUser?.id ?? currentUser?._id;
   const myItems = (items ?? []).filter((item) => {
     const ownerId =
@@ -228,6 +236,53 @@ export default function MyItems() {
           ))}
         </ul>
       )}
+
+      <div className="my-items__claims" style={{ background: '#f8fafc', borderColor: 'var(--border)' }}>
+        <h2>My sent claims</h2>
+        {sentClaimsLoading ? (
+          <Loader label="Loading your sent claims…" />
+        ) : sentClaimsError ? (
+          <EmptyState title="Could not load sent claims" message={sentClaimsError}>
+            <Button onClick={reloadSentClaims}>Try again</Button>
+          </EmptyState>
+        ) : (sentClaims ?? []).length === 0 ? (
+          <p className="my-items__claim-meta">You haven't claimed any items yet.</p>
+        ) : (
+          <ul className="my-items__claim-list">
+            {sentClaims.map((claim) => {
+              const ownerName = claim.item?.owner?.name ?? 'owner';
+              const ownerEmail = claim.item?.owner?.email;
+              let statusText = 'Waiting for owner review';
+              if (claim.status === 'approved') {
+                statusText = ownerEmail
+                  ? `Approved by ${ownerName} — Contact: ${ownerEmail}`
+                  : `Approved by ${ownerName}`;
+              } else if (claim.status === 'rejected') {
+                statusText = `Rejected by ${ownerName}`;
+              }
+
+              return (
+                <li key={claim.id} className="my-items__claim-row" style={{ borderColor: 'var(--border)' }}>
+                  <div className="my-items__claim-info">
+                    <div className="my-items__claim-header">
+                      {claim.item?.id ? (
+                        <Link to={`/items/${claim.item.id}`} className="my-items__title">
+                          {claim.item.name ?? 'Item'}
+                        </Link>
+                      ) : (
+                        <strong>{claim.item?.name ?? 'Item'}</strong>
+                      )}
+                      <span className={`badge badge--${claim.status}`}>{claim.status}</span>
+                    </div>
+                    <p className="my-items__claim-message">{claim.message}</p>
+                    <p className="my-items__claim-meta">{statusText}</p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }

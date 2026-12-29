@@ -1,11 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, Copy, Mail, MapPin, Pencil, Tag } from 'lucide-react';
 import StatusBadge from '../components/items/StatusBadge.jsx';
 import Loader from '../components/common/Loader.jsx';
 import useRequest from '../hooks/useRequest.js';
 import { getItem } from '../api/items.api.js';
-import { createClaim } from '../api/claims.api.js';
+import { createClaim, getClaims } from '../api/claims.api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatDate } from '../utils/format.js';
 import { getErrorMessage } from '../utils/errorHandler.js';
@@ -20,8 +20,43 @@ export default function ItemDetails() {
   const [showClaimForm, setShowClaimForm] = useState(false);
   const [claimMessage, setClaimMessage] = useState('');
   const [claimError, setClaimError] = useState('');
-  const [claimSuccess, setClaimSuccess] = useState('');
+  const [existingClaim, setExistingClaim] = useState(null);
+  const [checkingClaim, setCheckingClaim] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const currentUserId = currentUser?.id ?? currentUser?._id;
+  const isOwner = Boolean(
+    currentUserId && item?.ownerId && String(item.ownerId) === String(currentUserId)
+  );
+
+  useEffect(() => {
+    if (!currentUser || !item?.id || isOwner) {
+      setExistingClaim(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    setCheckingClaim(true);
+
+    getClaims('sent', controller.signal)
+      .then((claims) => {
+        if (controller.signal.aborted) return;
+        const match = (claims ?? []).find((c) => {
+          const claimedItemId =
+            typeof c.item === 'object' ? c.item?.id ?? c.item?._id : c.item;
+          return claimedItemId && String(claimedItemId) === String(item.id);
+        });
+        setExistingClaim(match ?? null);
+        setCheckingClaim(false);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setCheckingClaim(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [currentUser, item?.id, isOwner]);
 
   if (isLoading) {
     return (
@@ -41,7 +76,6 @@ export default function ItemDetails() {
     );
   }
 
-  const isOwner = currentUser !== null && item.ownerId === currentUser.id;
   const isFound = item.status === 'Found';
   const subject = encodeURIComponent(`FoundIt: ${item.name}`);
   const body = encodeURIComponent(
@@ -70,8 +104,8 @@ export default function ItemDetails() {
     setIsSubmitting(true);
     setClaimError('');
     try {
-      await createClaim(item.id, { message: trimmed });
-      setClaimSuccess('Claim submitted! The owner will review it.');
+      const created = await createClaim(item.id, { message: trimmed });
+      setExistingClaim(created);
       setShowClaimForm(false);
       setClaimMessage('');
     } catch (err) {
@@ -117,7 +151,7 @@ export default function ItemDetails() {
               <Link to="/login" className="btn btn--navy">
                 Sign in to claim this item
               </Link>
-            ) : !showClaimForm && !claimSuccess ? (
+            ) : checkingClaim || existingClaim || showClaimForm ? null : (
               <>
                 <button
                   type="button"
@@ -135,8 +169,55 @@ export default function ItemDetails() {
                   </button>
                 )}
               </>
-            ) : null}
+            )}
           </div>
+
+          {existingClaim && (() => {
+            const ownerName = existingClaim.item?.owner?.name ?? item.owner?.name ?? 'owner';
+            const ownerEmail = existingClaim.item?.owner?.email;
+            const isApproved = existingClaim.status === 'approved';
+            const isRejected = existingClaim.status === 'rejected';
+
+            const bannerStyle = isApproved
+              ? { background: '#f0fdf4', borderColor: '#bbf7d0', color: '#166534' }
+              : isRejected
+                ? { background: '#fef2f2', borderColor: '#fecaca', color: '#991b1b' }
+                : { background: '#fefce8', borderColor: '#fde68a', color: '#854d0e' };
+
+            return (
+              <div
+                role="status"
+                style={{
+                  marginTop: '16px',
+                  padding: '14px 16px',
+                  borderRadius: '10px',
+                  border: '1px solid',
+                  ...bannerStyle,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+                  <span className={`badge badge--${existingClaim.status}`}>{existingClaim.status}</span>
+                  <strong>
+                    {isApproved
+                      ? `Approved by ${ownerName}`
+                      : isRejected
+                        ? `Rejected by ${ownerName}`
+                        : 'Waiting for owner review'}
+                  </strong>
+                </div>
+                {isApproved && ownerEmail && (
+                  <p style={{ margin: '4px 0 0' }}>
+                    Contact: <a href={`mailto:${ownerEmail}`}>{ownerEmail}</a>
+                  </p>
+                )}
+                {existingClaim.message && (
+                  <p style={{ margin: '6px 0 0', fontSize: '0.92rem', opacity: 0.9 }}>
+                    Your note: "{existingClaim.message}"
+                  </p>
+                )}
+              </div>
+            );
+          })()}
 
           {showClaimForm && (
             <form onSubmit={handleClaimSubmit} style={{ marginTop: '16px', display: 'grid', gap: '10px' }}>
@@ -174,11 +255,6 @@ export default function ItemDetails() {
             </form>
           )}
 
-          {claimSuccess && (
-            <p role="status" style={{ marginTop: '12px', fontWeight: 600, color: '#15803d' }}>
-              {claimSuccess}
-            </p>
-          )}
           <p role="status" className="details__copied">{copyMessage}</p>
         </div>
       </div>
