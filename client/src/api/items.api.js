@@ -65,6 +65,27 @@ const normalizeItem = (item) => {
   };
 };
 
+const CATEGORY_TO_BACKEND = {
+  Bags: 'bags',
+  Bottles: 'bottles',
+  Keys: 'keys',
+  Umbrellas: 'umbrellas',
+  Electronics: 'electronics',
+  'ID & Cards': 'cards',
+  Clothing: 'clothing',
+  'Books & Stationery': 'other',
+  Other: 'other',
+};
+
+const toBackendItemPayload = (item) => ({
+  type: (item.type ?? item.status ?? 'lost').toLowerCase(),
+  title: (item.title ?? item.name ?? '').trim(),
+  category: CATEGORY_TO_BACKEND[item.category] ?? String(item.category ?? 'other').toLowerCase(),
+  description: (item.description ?? '').trim(),
+  location: (item.location ?? '').trim(),
+  date: item.date,
+});
+
 export const getItems = (signal) =>
   client.get('/api/items', { signal }).then((res) => (res.data.items ?? res.data).map(normalizeItem));
 
@@ -75,7 +96,9 @@ export const getItem = (id, signal) =>
   client.get(`/api/items/${id}`, { signal }).then((res) => normalizeItem(res.data.item ?? res.data));
 
 export const createItem = (item) =>
-  client.post('/api/items', item).then((res) => normalizeItem(res.data.item ?? res.data));
+  client
+    .post('/api/items', toBackendItemPayload(item))
+    .then((res) => normalizeItem(res.data.item ?? res.data));
 
 export const updateItem = (id, changes) =>
   client.patch(`/api/items/${id}`, changes).then((res) => normalizeItem(res.data.item ?? res.data));
