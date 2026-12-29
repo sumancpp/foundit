@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ImageUp, Trash2 } from 'lucide-react';
 import FormField from '../components/FormField.jsx';
 import Loader from '../components/common/Loader.jsx';
 import { createItem, getItem, updateItem } from '../api/items.api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { CATEGORIES, PLACEHOLDER_IMAGE } from '../utils/constants.js';
+import { resizeImage } from '../utils/image.js';
 import { getErrorMessage } from '../utils/errorHandler.js';
 import { todayString, validateItem } from '../utils/validation.js';
 import '../styles/ReportItem.css';
@@ -43,8 +45,11 @@ export default function ReportItem() {
     location: '',
     date: todayString(),
     contactEmail: currentUser?.email ?? '',
+    imageUrl: '',
   }));
   const [errors, setErrors] = useState({});
+  const [imageError, setImageError] = useState('');
+  const [isReading, setIsReading] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -66,6 +71,7 @@ export default function ReportItem() {
           location: item.location ?? '',
           date: item.date || todayString(),
           contactEmail: currentUser?.email ?? '',
+          imageUrl: item.imageUrl ?? '',
         });
         setIsLoadingItem(false);
       })
@@ -108,6 +114,26 @@ export default function ReportItem() {
     setSaveError('');
   }
 
+  async function handleImage(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setImageError('Choose an image file (JPG, PNG or WebP).');
+      return;
+    }
+    setImageError('');
+    setIsReading(true);
+    try {
+      const compressed = await resizeImage(file);
+      setForm((current) => ({ ...current, imageUrl: compressed }));
+    } catch (error) {
+      setImageError(error.message);
+    } finally {
+      setIsReading(false);
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     const found = validateItem({
@@ -135,7 +161,7 @@ export default function ReportItem() {
     }
   }
 
-  const previewImage = getPreviewImage(form.category, form.name);
+  const previewImage = form.imageUrl || getPreviewImage(form.category, form.name);
 
   return (
     <section className="container report">
@@ -216,16 +242,37 @@ export default function ReportItem() {
         />
 
         <div className="upload">
-          <img src={previewImage} alt="Category illustration preview" />
+          <img
+            src={previewImage}
+            alt="Item preview"
+            style={form.imageUrl ? { objectFit: 'cover' } : undefined}
+          />
           <div>
+            <label className="btn btn--outline">
+              <ImageUp size={18} aria-hidden="true" />
+              {form.imageUrl ? 'Change photo' : 'Upload item photo'}
+              <input type="file" accept="image/*" className="visually-hidden" onChange={handleImage} />
+            </label>
+            {form.imageUrl && (
+              <button
+                type="button"
+                className="btn btn--outline"
+                onClick={() => setForm((current) => ({ ...current, imageUrl: '' }))}
+              >
+                <Trash2 size={18} aria-hidden="true" /> Remove
+              </button>
+            )}
             <p className="upload__hint">
-              Category illustration preview. Your email stays private until you approve a claim.
+              {isReading
+                ? 'Compressing photo…'
+                : 'Optional photo (auto-resized). Falls back to category icon.'}
             </p>
+            {imageError && <p className="field__error" role="alert">{imageError}</p>}
           </div>
         </div>
 
         <div className="report__actions">
-          <button type="submit" className="btn btn--navy" disabled={isSubmitting}>
+          <button type="submit" className="btn btn--navy" disabled={isSubmitting || isReading}>
             {isSubmitting ? 'Submitting…' : existing ? 'Save changes' : 'Submit report'}
           </button>
           <Link to={existing ? '/my-items' : '/'} className="btn btn--outline">Cancel</Link>

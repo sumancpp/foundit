@@ -70,7 +70,7 @@ export const getItem = async (req, res, next) => {
  */
 export const createItem = async (req, res, next) => {
   try {
-    const { type, title, category, description, location, date } = req.body ?? {};
+    const { type, title, category, description, location, date, imageUrl } = req.body ?? {};
 
     const item = await Item.create({
       type,
@@ -79,6 +79,7 @@ export const createItem = async (req, res, next) => {
       description,
       location,
       date,
+      imageUrl: typeof imageUrl === 'string' ? imageUrl : '',
       owner: req.userId,
     });
 
@@ -103,12 +104,26 @@ export const markReturned = async (req, res, next) => {
       return res.status(403).json({ message: 'You can only update your own items' });
     }
 
-    item.status = 'returned';
-    await item.save();
-    await Claim.updateMany(
-      { item: item._id, status: 'pending' },
-      { status: 'rejected' }
-    );
+    const body = req.body ?? {};
+    const editableFields = ['type', 'title', 'category', 'description', 'location', 'date', 'imageUrl'];
+    const hasFieldUpdates = editableFields.some((field) => field in body);
+
+    if (hasFieldUpdates && body.status !== 'returned') {
+      for (const field of editableFields) {
+        if (field in body && body[field] !== undefined) {
+          item[field] = body[field];
+        }
+      }
+      await item.save();
+    } else {
+      item.status = 'returned';
+      await item.save();
+      await Claim.updateMany(
+        { item: item._id, status: 'pending' },
+        { status: 'rejected' }
+      );
+    }
+
     await item.populate('owner', 'name');
 
     return res.status(200).json({ item });

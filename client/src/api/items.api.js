@@ -38,6 +38,7 @@ const normalizeStatus = (item) => {
 };
 
 const resolveItemImage = (item) => {
+  if (item.imageUrl) return item.imageUrl;
   if (item.image) return item.image;
   const title = (item.name ?? item.title ?? '').toLowerCase();
   if (title.includes('calculator')) return '/images/calculator.svg';
@@ -60,6 +61,7 @@ const normalizeItem = (item) => {
     isReturned: item.status === 'returned' || Boolean(item.isReturned),
     category: CATEGORY_LABELS[item.category] ?? item.category,
     date: normalizeDate(rawDate),
+    imageUrl: item.imageUrl || '',
     image: resolveItemImage(item),
     ownerId: ownerId != null ? String(ownerId) : null,
   };
@@ -84,6 +86,7 @@ const toBackendItemPayload = (item) => ({
   description: (item.description ?? '').trim(),
   location: (item.location ?? '').trim(),
   date: item.date,
+  imageUrl: typeof item.imageUrl === 'string' ? item.imageUrl : '',
 });
 
 export const getItems = (signal) =>
@@ -100,7 +103,14 @@ export const createItem = (item) =>
     .post('/api/items', toBackendItemPayload(item))
     .then((res) => normalizeItem(res.data.item ?? res.data));
 
-export const updateItem = (id, changes) =>
-  client.patch(`/api/items/${id}`, changes).then((res) => normalizeItem(res.data.item ?? res.data));
+export const updateItem = (id, changes) => {
+  const payload =
+    changes && changes.status !== 'returned' && ('name' in changes || 'title' in changes || 'imageUrl' in changes)
+      ? toBackendItemPayload(changes)
+      : changes;
+  return client
+    .patch(`/api/items/${id}`, payload)
+    .then((res) => normalizeItem(res.data.item ?? res.data));
+};
 
 export const deleteItem = (id) => client.delete(`/api/items/${id}`).then((res) => res.data);

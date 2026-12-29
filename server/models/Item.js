@@ -46,6 +46,10 @@ const itemSchema = new mongoose.Schema(
       type: Date,
       required: [true, 'Date is required'],
     },
+    imageUrl: {
+      type: String,
+      default: '',
+    },
     status: {
       type: String,
       enum: ['open', 'returned'],

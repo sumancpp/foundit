@@ -89,7 +89,11 @@ export default function ItemDetails() {
 
       <div className="details__layout">
         <div className={`details__media media--${item.status.toLowerCase()}`}>
-          <img src={item.image} alt={item.name} />
+          <img
+            src={item.imageUrl || item.image}
+            alt={item.name}
+            style={item.imageUrl ? { objectFit: 'cover' } : undefined}
+          />
         </div>
 
         <div>

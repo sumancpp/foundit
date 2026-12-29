@@ -180,7 +180,12 @@ export default function MyItems() {
           {myItems.map((item) => (
             <li key={item.id} className="my-items__row">
               <div className={`my-items__thumb media--${item.status.toLowerCase()}`}>
-                <img src={item.image} alt="" loading="lazy" />
+                <img
+                  src={item.imageUrl || item.image}
+                  alt={item.imageUrl ? item.name : ''}
+                  style={item.imageUrl ? { objectFit: 'cover' } : undefined}
+                  loading="lazy"
+                />
               </div>
 
               <div className="my-items__info">
